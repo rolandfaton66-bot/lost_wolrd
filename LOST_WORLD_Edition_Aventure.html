@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>LOST WORLD — Édition aventure</title>
+<style>
+:root{--glass:#08160fd9;--line:#d4e8d366;--gold:#e6c77a}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07120e;color:#fff;font-family:system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;padding:13px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.panel{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:9px 12px;backdrop-filter:blur(9px);box-shadow:0 4px 22px #0005}
+.brand{font-weight:950;letter-spacing:2px;font-size:clamp(16px,3vw,23px)}.gold{color:var(--gold)}.sub{font-size:10px;color:#c5d8c8;letter-spacing:1px}.stat{font-size:17px;font-weight:850}.objective{font-size:12px;color:#e2eee3;line-height:1.4;max-width:360px}
+#toast{position:fixed;top:20%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#08170fee;border:1px solid #d9efb866;border-radius:12px;font-weight:750;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
+#controls{position:fixed;bottom:18px;left:18px;right:18px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+#stick{width:112px;height:112px;border-radius:50%;background:#d6ead52b;border:2px solid #e0f0dc99;position:relative;pointer-events:auto;touch-action:none}
+#nub{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:#e2f0d9dc;box-shadow:0 2px 12px #0008}
+.actions{display:flex;gap:8px;pointer-events:auto}.act{border:1px solid #d9efb899;background:#173b29e8;color:#fff;border-radius:14px;padding:14px 15px;font-weight:850;font-size:12px;touch-action:manipulation}
+#overlay{position:fixed;inset:0;background:linear-gradient(#06140ac9,#06140af2);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+.card{width:min(540px,100%);background:#10251a;border:1px solid #a7cdb277;border-radius:22px;padding:25px;box-shadow:0 20px 70px #0009}
+.card h1{margin:5px 0;font-size:clamp(29px,7vw,42px);letter-spacing:2px}.card p{color:#d0e0d2;line-height:1.55}.card button{border:0;background:var(--gold);color:#172014;font-weight:950;padding:14px 22px;border-radius:12px;font-size:15px}
+#mini{width:86px;height:86px;border-radius:50%;border:1px solid #d4e8d377;background:#08160fc9;position:relative;overflow:hidden}
+.dot{position:absolute;width:7px;height:7px;border-radius:50%;background:#ffe08b;left:50%;top:50%;transform:translate(-50%,-50%)}
+#mini .p{width:8px;height:8px;background:#7ee8ff;z-index:2}
+@media(min-width:800px){#controls{display:none}.objective:after{content:"  •  Déplacement : ZQSD / flèches  •  E : interagir  •  Maj : courir"}}
+</style></head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="panel"><div class="brand">LOST <span class="gold">WORLD</span></div><div class="sub">LA QUÊTE DES SURVIVANTS · ÉDITION AVENTURE</div></div>
+  <div class="panel"><div class="sub">RELIQUES</div><div class="stat">◆ <span id="coins">0</span>/6</div><div class="sub">SCORE <span id="score">0</span></div><div class="sub">ÉNERGIE <span id="hp">3</span>/3</div></div>
+ </div>
+ <div class="top" style="align-items:end">
+  <div class="panel objective"><b>MISSION PRINCIPALE</b><br><span id="objective">Explore la vallée et retrouve les 6 reliques.</span></div>
+  <div id="mini"><div class="dot p"></div></div>
+ </div>
+</div>
+<div id="toast"></div>
+<div id="controls"><div id="stick"><div id="nub"></div></div><div class="actions"><button class="act" id="run">COURIR</button><button class="act" id="interact">INTERAGIR</button></div></div>
+<div id="overlay"><div class="card" id="card">
+ <div class="sub">UNE AVENTURE SOLO · MONDE 01</div><h1>LOST <span class="gold">WORLD</span></h1>
+ <p>Tu incarnes <b>Adam</b>, un explorateur qui se réveille dans une vallée oubliée. Explore une jungle ancienne, évite les gardiens, retrouve les six reliques et ouvre le portail mystérieux.</p>
+ <p><b>Objectif :</b> collecte 6 reliques puis rejoins le portail bleu. Tu disposes de 3 points d'énergie.</p>
+ <button id="start">COMMENCER L'AVENTURE</button>
+ <div class="sub" id="best" style="margin-top:15px"></div>
+ <div class="sub" style="margin-top:10px">Prototype local — progression enregistrée sur cet appareil. Le classement mondial en ligne et la publication commerciale restent à mettre en place.</div>
+ </div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const $=s=>document.querySelector(s),host=$('#game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9eb8a0);scene.fog=new THREE.FogExp2(0x9eb8a0,.014);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,240);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdff4ff,0x35472b,2.1));
+const sun=new THREE.DirectionalLight(0xffe6bd,3.0);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-75;sun.shadow.camera.right=75;sun.shadow.camera.top=75;sun.shadow.camera.bottom=-75;scene.add(sun);
+const material=(c,r=.9,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),material(0x526d43));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const trail=new THREE.Mesh(new THREE.PlaneGeometry(8,160),material(0x978765));trail.rotation.x=-Math.PI/2;trail.position.set(0,.018,-35);scene.add(trail);
+const water=new THREE.Mesh(new THREE.PlaneGeometry(18,48),new THREE.MeshStandardMaterial({color:0x327e83,roughness:.25,metalness:.2,transparent:true,opacity:.82}));water.rotation.x=-Math.PI/2;water.position.set(31,.05,-58);scene.add(water);
+function addTree(x,z,s=1){const g=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.2*s,.36*s,3.5*s,8),material(0x59412c));trunk.position.y=1.75*s;trunk.castShadow=true;g.add(trunk);for(let j=0;j<3;j++){const crown=new THREE.Mesh(new THREE.IcosahedronGeometry((1.35-j*.12)*s,1),material([0x244c32,0x315f38,0x3d7042][j]));crown.position.set((j-1)*.38*s,(3.15+j*.48)*s,0);crown.castShadow=true;g.add(crown)}g.position.set(x,0,z);scene.add(g)}
+for(let i=0;i<125;i++){const x=(Math.random()-.5)*118,z=(Math.random()-.5)*165;if(Math.abs(x)<6&&z<15&&z>-105)continue;addTree(x,z,.65+Math.random()*.85)}
+for(let i=0;i<35;i++){const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1.3+Math.random()*3,0),material(0x68715e));rock.position.set((Math.random()-.5)*115,1,(Math.random()-.5)*150-18);rock.scale.y=.55;rock.castShadow=true;scene.add(rock)}
+// Ruined stone columns and arch
+for(let i=0;i<7;i++){const col=new THREE.Mesh(new THREE.CylinderGeometry(.55,.7,4+Math.random()*2,8),material(0x777966));col.position.set((i-3)*3.5,2,-88);col.castShadow=true;scene.add(col)}
+const arch=new THREE.Mesh(new THREE.BoxGeometry(15,1.1,1.2),material(0x777966));arch.position.set(0,5.7,-88);arch.castShadow=true;scene.add(arch);
+// Main character: detailed stylized-realistic human explorer with articulated limbs
+const player=new THREE.Group();scene.add(player);
+const skin=material(0xb77f5b),shirt=material(0x344d45),pants=material(0x343c3c),boots=material(0x242521),gear=material(0x80603b),hair=material(0x29231e);
+function part(parent,geo,mat,x,y,z){const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+const torso=part(player,new THREE.CapsuleGeometry(.43,.75,5,10),shirt,0,1.55,0);torso.scale.set(1.05,1.05,.72);
+const neck=part(player,new THREE.CylinderGeometry(.14,.16,.24,10),skin,0,2.12,0);
+const head=part(player,new THREE.SphereGeometry(.31,20,16),skin,0,2.42,0);head.scale.set(.88,1.12,.92);
+const haircap=part(player,new THREE.SphereGeometry(.315,16,12),hair,0,2.57,-.025);haircap.scale.set(.91,.64,.95);
+const nose=part(player,new THREE.ConeGeometry(.075,.17,8),skin,0,2.39,-.285);nose.rotation.x=-Math.PI/2;
+const pack=part(player,new THREE.BoxGeometry(.55,.7,.3),gear,0,1.58,.38);
+const strap=part(player,new THREE.BoxGeometry(.12,.9,.08),material(0xb29358),-.29,1.6,.18);strap.rotation.z=-.25;
+const armPivots=[],legPivots=[];
+for(const side of [-1,1]){
+ const arm=new THREE.Group();arm.position.set(side*.52,1.92,0);player.add(arm);armPivots.push(arm);
+ part(arm,new THREE.CapsuleGeometry(.14,.56,4,8),shirt,0,-.38,0);
+ part(arm,new THREE.SphereGeometry(.145,12,10),skin,0,-.76,-.01);
+ const leg=new THREE.Group();leg.position.set(side*.23,1.05,0);player.add(leg);legPivots.push(leg);
+ part(leg,new THREE.CapsuleGeometry(.19,.63,4,8),pants,0,-.42,0);
+ part(leg,new THREE.BoxGeometry(.32,.2,.5),boots,0,-.86,-.09);
+}
+player.position.set(0,0,12);
+const relics=[],relicMaterial=new THREE.MeshStandardMaterial({color:0xffd45e,metalness:.7,roughness:.2,emissive:0x6c3d00,emissiveIntensity:.8});
+for(let i=0;i<6;i++){const r=new THREE.Mesh(new THREE.OctahedronGeometry(.58),relicMaterial);r.position.set((i%2?1:-1)*(6+Math.random()*12),1.25,-8-i*13);r.castShadow=true;scene.add(r);relics.push(r)}
+// Ancient gate
+const gate=new THREE.Group();const ring=new THREE.Mesh(new THREE.TorusGeometry(2.15,.22,14,48),new THREE.MeshStandardMaterial({color:0x69e4f1,emissive:0x1595a8,emissiveIntensity:2.2,metalness:.4}));ring.position.y=2.25;gate.add(ring);
+const core=new THREE.Mesh(new THREE.CircleGeometry(1.9,48),new THREE.MeshBasicMaterial({color:0x267d91,transparent:true,opacity:.3,side:THREE.DoubleSide}));core.position.y=2.25;gate.add(core);gate.position.set(0,0,-96);scene.add(gate);
+function guardian(x,z,range){const g=new THREE.Group();const shell=part(g,new THREE.SphereGeometry(.68,16,12),material(0x704039),0,1,0);shell.scale.set(1.1,1.15,.85);const eyes=material(0xff5938,.35,0);eyes.emissive=new THREE.Color(0xff2100);eyes.emissiveIntensity=2;for(const ex of [-.25,.25])part(g,new THREE.SphereGeometry(.1,10,8),eyes,ex,1.15,-.55);part(g,new THREE.ConeGeometry(.28,.6,7),material(0x46302c),0,1.78,0);g.position.set(x,0,z);scene.add(g);return{mesh:g,x,z,range,phase:Math.random()*5}}
+const enemies=[guardian(-9,-27,4),guardian(10,-52,5),guardian(-5,-78,4)];
+let started=false,coins=0,score=0,hp=3,won=false,lastHit=-10,runHeld=false;const keys={};let joy={x:0,y:0};
+function toast(t){const el=$('#toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.opacity=0,1800)}
+function hud(){$('#coins').textContent=coins;$('#score').textContent=score;$('#hp').textContent=hp;$('#objective').textContent=coins<6?`Retrouve les reliques anciennes (${coins}/6).`:'Les 6 reliques sont réunies : rejoins le portail bleu !'}
+function interact(){if(!started||won)return;let got=false;for(let i=relics.length-1;i>=0;i--){if(player.position.distanceTo(relics[i].position)<3.1){scene.remove(relics[i]);relics.splice(i,1);coins++;score+=150;got=true;toast('Relique récupérée · +150 points');hud();break}}if(!got&&player.position.distanceTo(gate.position)<4){if(coins===6)finish();else toast(`Il te manque ${6-coins} relique(s).`)}}
+function finish(){won=true;started=false;score+=500;const best=Math.max(score,Number(localStorage.lwBest||0));localStorage.lwBest=best;$('#overlay').style.display='flex';$('#card').innerHTML=`<div class="sub">MISSION ACCOMPLIE</div><h1>VICTOIRE !</h1><p>Adam a retrouvé les six reliques et ouvert le portail ancien.</p><p class="gold"><b>Score final : ${score} points</b></p><button onclick="location.reload()">REJOUER</button><div class="sub" style="margin-top:15px">Meilleur score sur cet appareil : ${best}</div>`}
+function gameOver(){started=false;$('#overlay').style.display='flex';$('#card').innerHTML=`<div class="sub">FIN DE MISSION</div><h1>À TERRE</h1><p>Les gardiens ont interrompu l'exploration d'Adam. La vallée attend une nouvelle tentative.</p><p class="gold">Score : ${score} · Reliques : ${coins}/6</p><button onclick="location.reload()">RECOMMENCER</button>`}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '||e.key.toLowerCase()==='e'){e.preventDefault();interact()}if(e.key==='Shift')runHeld=true});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(e.key==='Shift')runHeld=false});
+$('#interact').onclick=interact;$('#run').addEventListener('pointerdown',()=>runHeld=true);['pointerup','pointercancel','pointerleave'].forEach(ev=>$('#run').addEventListener(ev,()=>runHeld=false));
+const stick=$('#stick'),nub=$('#nub');let active=false;function moveJoy(e){const r=stick.getBoundingClientRect(),dx0=e.clientX-(r.left+r.width/2),dy0=e.clientY-(r.top+r.height/2),len=Math.hypot(dx0,dy0),max=36,dx=len>max?dx0/len*max:dx0,dy=len>max?dy0/len*max:dy0;joy={x:dx/max,y:dy/max};nub.style.transform=`translate(${dx}px,${dy}px)`}
+stick.addEventListener('pointerdown',e=>{active=true;stick.setPointerCapture(e.pointerId);moveJoy(e)});stick.addEventListener('pointermove',e=>{if(active)moveJoy(e)});function resetJoy(){active=false;joy={x:0,y:0};nub.style.transform=''}stick.addEventListener('pointerup',resetJoy);stick.addEventListener('pointercancel',resetJoy);
+$('#start').onclick=()=>{started=true;$('#overlay').style.display='none';toast('Bonne exploration, Adam !');};
+$('#best').textContent='Meilleur score local : '+(localStorage.lwBest||0)+' points';
+const clock=new THREE.Clock();let walkTime=0;
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+enemies.forEach((e,i)=>{e.mesh.position.x=e.x+Math.sin(t*.8+e.phase)*e.range;e.mesh.rotation.y=Math.sin(t+i)*.28});
+if(started&&!won){const forward=(keys.w||keys.z||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y,side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.q||keys.arrowleft?1:0)+joy.x;const v=new THREE.Vector3(side,0,-forward);if(v.length()>1)v.normalize();const moving=v.lengthSq()>.01,speed=(runHeld||keys.shift?10:6.6);player.position.addScaledVector(v,dt*speed);player.position.x=THREE.MathUtils.clamp(player.position.x,-25,25);player.position.z=THREE.MathUtils.clamp(player.position.z,-104,18);
+if(moving){player.rotation.y=Math.atan2(v.x,v.z);walkTime+=dt*(runHeld?13:9);legPivots.forEach((p,i)=>p.rotation.x=Math.sin(walkTime+i*Math.PI)*.62);armPivots.forEach((p,i)=>p.rotation.x=-Math.sin(walkTime+i*Math.PI)*.5);score+=Math.floor(dt*2);hud()}else{legPivots.forEach(p=>p.rotation.x*=.8);armPivots.forEach(p=>p.rotation.x*=.8)}
+if(t-lastHit>1.5){for(const e of enemies){if(player.position.distanceTo(e.mesh.position)<1.65){hp--;lastHit=t;player.position.z+=2.8;toast('Un gardien t’a touché · énergie '+hp+'/3');hud();if(hp<=0)gameOver();break}}}
+}
+relics.forEach((r,i)=>{r.rotation.y+=dt*1.2;r.position.y=1.25+Math.sin(t*2+i)*.2});ring.rotation.z=Math.sin(t)*.08;
+camera.position.lerp(new THREE.Vector3(player.position.x,player.position.y+5.2,player.position.z+8.8),.09);camera.lookAt(player.position.x,1.5,player.position.z-2.6);
+const mx=Math.max(-36,Math.min(36,player.position.x*1.2)),mz=Math.max(-36,Math.min(36,(player.position.z+40)*.55));$('#mini').innerHTML=`<div class="dot p"></div><div class="dot" style="left:${50+mx/2}%;top:${50+mz/2}%"></div>`;
+renderer.render(scene,camera)}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
